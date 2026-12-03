@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useDeviceContext } from "./context/DeviceContext";
+import { DeviceDropdown } from "./components/DeviceDropdown";
 
 interface SoundPad {
   keybind: string;
@@ -92,7 +93,10 @@ const PADS: SoundPad[] = [
 ];
 
 const App = () => {
-  const { getDevices,inputDevices,outputDevices } = useDeviceContext();
+  const { getDevices, inputDevices, outputDevices } = useDeviceContext();
+  const [selectedInputId, setSelectedInputId] = useState("default");
+  const [selectedOutputId, setSelectedOutputId] = useState("default");
+
   useEffect(() => {
     getDevices();
   }, [getDevices]);
@@ -249,55 +253,25 @@ const App = () => {
 
       <footer className="dock">
         <div className="dock-left">
-          <label className="device-select">
-            <span className="device-tag">IN</span>
-            <select aria-label="Input device" defaultValue="default-mic">
-              <option value="default-mic">Default Mic</option>
-              <option value="usb-condenser">USB Condenser Mic</option>
-              <option value="line-in">Line In (Stereo)</option>
-            </select>
-            <svg
-              className="device-chevron"
-              width="11"
-              height="11"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M4 6L8 10L12 6"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </label>
+          <DeviceDropdown
+            tag="IN"
+            ariaLabel="Input device"
+            devices={inputDevices}
+            selectedId={selectedInputId}
+            fallbackLabel="Default Mic"
+            fallbackItemPrefix="Microphone"
+            onSelect={setSelectedInputId}
+          />
 
-          <label className="device-select">
-            <span className="device-tag">OUT</span>
-            <select aria-label="Output device" defaultValue="default-speakers">
-              <option value="default-speakers">Default Speakers</option>
-              <option value="headphones">Studio Headphones</option>
-              <option value="virtual-cable">Virtual Audio Cable</option>
-            </select>
-            <svg
-              className="device-chevron"
-              width="11"
-              height="11"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M4 6L8 10L12 6"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </label>
+          <DeviceDropdown
+            tag="OUT"
+            ariaLabel="Output device"
+            devices={outputDevices}
+            selectedId={selectedOutputId}
+            fallbackLabel="Default Speakers"
+            fallbackItemPrefix="Speaker"
+            onSelect={setSelectedOutputId}
+          />
         </div>
 
         <div className="dock-right">
