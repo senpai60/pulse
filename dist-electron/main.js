@@ -1,41 +1,55 @@
-import { app as o, BrowserWindow as a, session as m } from "electron";
-import { fileURLToPath as R } from "node:url";
-import n from "node:path";
-const d = n.dirname(R(import.meta.url));
-process.env.APP_ROOT = n.join(d, "..");
-const s = process.env.VITE_DEV_SERVER_URL, P = n.join(process.env.APP_ROOT, "dist-electron"), l = n.join(process.env.APP_ROOT, "dist");
-process.env.VITE_PUBLIC = s ? n.join(process.env.APP_ROOT, "public") : l;
-let e;
-function p() {
-  e = new a({
-    icon: n.join(process.env.VITE_PUBLIC, "electron-vite.svg"),
+import { app, BrowserWindow, session } from "electron";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+const __dirname$1 = path.dirname(fileURLToPath(import.meta.url));
+process.env.APP_ROOT = path.join(__dirname$1, "..");
+const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"];
+const MAIN_DIST = path.join(process.env.APP_ROOT, "dist-electron");
+const RENDERER_DIST = path.join(process.env.APP_ROOT, "dist");
+process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, "public") : RENDERER_DIST;
+let win;
+function createWindow() {
+  win = new BrowserWindow({
+    icon: path.join(process.env.VITE_PUBLIC, "electron-vite.svg"),
     webPreferences: {
-      preload: n.join(d, "preload.mjs")
+      preload: path.join(__dirname$1, "preload.mjs")
     }
-  }), e.webContents.on("did-finish-load", () => {
-    e == null || e.webContents.send("main-process-message", (/* @__PURE__ */ new Date()).toLocaleString());
-  }), s ? e.loadURL(s) : e.loadFile(n.join(l, "index.html"));
+  });
+  win.webContents.on("did-finish-load", () => {
+    win == null ? void 0 : win.webContents.send("main-process-message", (/* @__PURE__ */ new Date()).toLocaleString());
+  });
+  if (VITE_DEV_SERVER_URL) {
+    win.loadURL(VITE_DEV_SERVER_URL);
+  } else {
+    win.loadFile(path.join(RENDERER_DIST, "index.html"));
+  }
 }
-o.on("window-all-closed", () => {
-  process.platform !== "darwin" && (o.quit(), e = null);
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") {
+    app.quit();
+    win = null;
+  }
 });
-o.on("activate", () => {
-  a.getAllWindows().length === 0 && p();
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow();
+  }
 });
-o.whenReady().then(() => {
-  m.defaultSession.setPermissionRequestHandler(
-    (_, c, i, t) => {
-      var r;
-      if (c === "media" && "mediaTypes" in t && ((r = t.mediaTypes) != null && r.includes("audio"))) {
-        i(!0);
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler(
+    (_webContents, permission, callback, details) => {
+      var _a;
+      if (permission === "media" && "mediaTypes" in details && ((_a = details.mediaTypes) == null ? void 0 : _a.includes("audio"))) {
+        callback(true);
         return;
       }
-      i(!1);
+      callback(false);
     }
-  ), p();
+  );
+  createWindow();
 });
 export {
-  P as MAIN_DIST,
-  l as RENDERER_DIST,
-  s as VITE_DEV_SERVER_URL
+  MAIN_DIST,
+  RENDERER_DIST,
+  VITE_DEV_SERVER_URL
 };
