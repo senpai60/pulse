@@ -1,32 +1,41 @@
-import { app as n, BrowserWindow as t } from "electron";
-import { createRequire as a } from "node:module";
-import { fileURLToPath as c } from "node:url";
-import o from "node:path";
-a(import.meta.url);
-const r = o.dirname(c(import.meta.url));
-process.env.APP_ROOT = o.join(r, "..");
-const i = process.env.VITE_DEV_SERVER_URL, _ = o.join(process.env.APP_ROOT, "dist-electron"), s = o.join(process.env.APP_ROOT, "dist");
-process.env.VITE_PUBLIC = i ? o.join(process.env.APP_ROOT, "public") : s;
+import { app as o, BrowserWindow as a, session as m } from "electron";
+import { fileURLToPath as R } from "node:url";
+import n from "node:path";
+const d = n.dirname(R(import.meta.url));
+process.env.APP_ROOT = n.join(d, "..");
+const s = process.env.VITE_DEV_SERVER_URL, P = n.join(process.env.APP_ROOT, "dist-electron"), l = n.join(process.env.APP_ROOT, "dist");
+process.env.VITE_PUBLIC = s ? n.join(process.env.APP_ROOT, "public") : l;
 let e;
-function l() {
-  e = new t({
-    icon: o.join(process.env.VITE_PUBLIC, "electron-vite.svg"),
+function p() {
+  e = new a({
+    icon: n.join(process.env.VITE_PUBLIC, "electron-vite.svg"),
     webPreferences: {
-      preload: o.join(r, "preload.mjs")
+      preload: n.join(d, "preload.mjs")
     }
   }), e.webContents.on("did-finish-load", () => {
     e == null || e.webContents.send("main-process-message", (/* @__PURE__ */ new Date()).toLocaleString());
-  }), i ? e.loadURL(i) : e.loadFile(o.join(s, "index.html"));
+  }), s ? e.loadURL(s) : e.loadFile(n.join(l, "index.html"));
 }
-n.on("window-all-closed", () => {
-  process.platform !== "darwin" && (n.quit(), e = null);
+o.on("window-all-closed", () => {
+  process.platform !== "darwin" && (o.quit(), e = null);
 });
-n.on("activate", () => {
-  t.getAllWindows().length === 0 && l();
+o.on("activate", () => {
+  a.getAllWindows().length === 0 && p();
 });
-n.whenReady().then(l);
+o.whenReady().then(() => {
+  m.defaultSession.setPermissionRequestHandler(
+    (_, c, i, t) => {
+      var r;
+      if (c === "media" && "mediaTypes" in t && ((r = t.mediaTypes) != null && r.includes("audio"))) {
+        i(!0);
+        return;
+      }
+      i(!1);
+    }
+  ), p();
+});
 export {
-  _ as MAIN_DIST,
-  s as RENDERER_DIST,
-  i as VITE_DEV_SERVER_URL
+  P as MAIN_DIST,
+  l as RENDERER_DIST,
+  s as VITE_DEV_SERVER_URL
 };
