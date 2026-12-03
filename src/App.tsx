@@ -1,6 +1,22 @@
 import { useEffect, useState } from "react";
+import { RotateCw, Volume2 } from "lucide-react";
 import { useDeviceContext } from "./context/DeviceContext";
 import { DeviceDropdown } from "./components/DeviceDropdown";
+
+import {
+  selectMicrophone,
+  selectOutputDevice,
+} from "./features/device/audioManager";
+
+import {
+  startAudioEngine,
+  changeInputDevice,
+  changeOutputDevice,
+  playTestSound,
+  playSound,
+  stopAudioEngine,
+  isAudioEngineRunning,
+} from "./features/device/audioEngine";
 
 interface SoundPad {
   keybind: string;
@@ -97,9 +113,92 @@ const App = () => {
   const [selectedInputId, setSelectedInputId] = useState("default");
   const [selectedOutputId, setSelectedOutputId] = useState("default");
 
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [engineRunning, setEngineRunning] = useState(false);
+
+  const handleStartAudio = async () => {
+    try {
+      setError(null);
+      setStatus("Starting audio engine...");
+
+      await startAudioEngine(selectedInputId, selectedOutputId);
+
+      setEngineRunning(true);
+      setStatus("Audio engine running");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Audio startup failed");
+    }
+  };
+
   useEffect(() => {
     getDevices();
+
+    const handleDeviceChange = () => getDevices();
+
+    navigator.mediaDevices.addEventListener("devicechange", handleDeviceChange);
+    return () => {
+      navigator.mediaDevices.removeEventListener(
+        "devicechange",
+        handleDeviceChange,
+      );
+    };
   }, [getDevices]);
+
+  const handleSelectInput = async (deviceId: string) => {
+    setError(null);
+
+    try {
+      if (engineRunning) {
+        await changeInputDevice(deviceId);
+      }
+
+      setSelectedInputId(deviceId);
+      setStatus("Input updated");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Input failed");
+    }
+  };
+
+  const handleSelectOutput = async (deviceId: string) => {
+    setError(null);
+
+    try {
+      if (engineRunning) {
+        await changeOutputDevice(deviceId);
+      }
+
+      setSelectedOutputId(deviceId);
+      setStatus("Output updated");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Output failed");
+    }
+  };
+
+  const handleTestOutput = async () => {
+    setError(null);
+    setStatus("Testing output...");
+    try {
+      await playTestSound();
+      setStatus("Test tone played");
+    } catch (err) {
+      setStatus(null);
+      setError(err instanceof Error ? err.message : "Audio playback failed");
+    }
+  };
+
+  const handleRefreshDevices = async () => {
+    setError(null);
+    setStatus("Refreshing...");
+    try {
+      await getDevices();
+      setStatus("Devices updated");
+    } catch (err) {
+      setStatus(null);
+      setError(err instanceof Error ? err.message : "Failed to load devices");
+    }
+  };
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -261,7 +360,7 @@ const App = () => {
             fallbackLabel="Default Mic"
             fallbackItemPrefix="Microphone"
             level={42}
-            onSelect={setSelectedInputId}
+            onSelect={handleSelectInput}
           />
 
           <DeviceDropdown
@@ -272,11 +371,22 @@ const App = () => {
             fallbackLabel="Default Speakers"
             fallbackItemPrefix="Speaker"
             level={68}
-            onSelect={setSelectedOutputId}
+            onSelect={handleSelectOutput}
           />
         </div>
 
         <div className="dock-right">
+          {(error || status) && (
+            <span
+              className={
+                error ? "dock-feedback dock-feedback--error" : "dock-feedback"
+              }
+              title={error ?? status ?? undefined}
+            >
+              {error ?? status}
+            </span>
+          )}
+
           <div className="volume-control" aria-label="Master volume">
             <span>VOL</span>
             <div className="volume-track">
@@ -284,6 +394,21 @@ const App = () => {
             </div>
             <span className="volume-value">76%</span>
           </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              if (engineRunning) {
+                await stopAudioEngine();
+                setEngineRunning(false);
+                setStatus("Audio engine stopped");
+              } else {
+                await handleStartAudio();
+              }
+            }}
+          >
+            {engineRunning ? "Stop Audio" : "Start Audio"}
+          </button>
 
           <button type="button" className="btn-stop">
             Stop All
