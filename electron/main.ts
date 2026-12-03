@@ -1,6 +1,7 @@
-import { app, BrowserWindow, session } from "electron";
+import { app, BrowserWindow, session, ipcMain } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { getAudioDevices } from "../src/features/device/audioManager";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -78,6 +79,16 @@ app.whenReady().then(() => {
       }
 
       callback(false);
+    },
+  );
+
+  // ✅ Also handle synchronous permission checks (Chromium calls both)
+  session.defaultSession.setPermissionCheckHandler(
+    (_webContents, permission, _requestingOrigin, details) => {
+      if (permission === "media" && details.mediaType === "audio") {
+        return true;
+      }
+      return false;
     },
   );
 

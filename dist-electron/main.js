@@ -46,6 +46,14 @@ app.whenReady().then(() => {
       callback(false);
     }
   );
+  session.defaultSession.setPermissionCheckHandler(
+    (_webContents, permission, _requestingOrigin, details) => {
+      if (permission === "media" && details.mediaType === "audio") {
+        return true;
+      }
+      return false;
+    }
+  );
   createWindow();
 });
 export {
