@@ -127,28 +127,29 @@ const App = () => {
 
       <footer className="dock">
         <div className="dock-left">
-          <div className="device-pill">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M3 6.5H5.8L9.5 3.5V12.5L5.8 9.5H3V6.5Z"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M11.8 5.5C12.5 6.2 12.9 7.1 12.9 8C12.9 8.9 12.5 9.8 11.8 10.5"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
+          <label className="device-select">
+            <span className="device-tag">IN</span>
+            <select aria-label="Input device" defaultValue="default-mic">
+              <option value="default-mic">Default Mic</option>
+              <option value="usb-condenser">USB Condenser Mic</option>
+              <option value="line-in">Line In (Stereo)</option>
+            </select>
+            <svg className="device-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <span>Default Output · 48 kHz</span>
-          </div>
+          </label>
 
-          <span className="hotkey-status">
-            <span className="live-dot" aria-hidden="true" />
-            HOTKEYS READY
-          </span>
+          <label className="device-select">
+            <span className="device-tag">OUT</span>
+            <select aria-label="Output device" defaultValue="default-speakers">
+              <option value="default-speakers">Default Speakers</option>
+              <option value="headphones">Studio Headphones</option>
+              <option value="virtual-cable">Virtual Audio Cable</option>
+            </select>
+            <svg className="device-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </label>
         </div>
 
         <div className="dock-right">

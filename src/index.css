@@ -433,29 +433,58 @@ button {
 .dock-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   color: var(--text-muted);
 }
 
-.device-pill {
+.device-select {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border-radius: 6px;
+  height: 28px;
+  padding: 0 24px 0 8px;
+  border-radius: 7px;
   background: var(--bg);
   border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 0.72rem;
+  gap: 6px;
+  transition: border-color 0.15s ease;
 }
 
-.hotkey-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.device-select:hover,
+.device-select:focus-within {
+  border-color: var(--accent-border);
+}
+
+.device-tag {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.device-select select {
+  appearance: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  padding-right: 4px;
+}
+
+.device-select select option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.device-chevron {
+  position: absolute;
+  right: 8px;
   color: var(--text-dim);
+  pointer-events: none;
 }
 
 .dock-right {
@@ -515,7 +544,7 @@ button {
 
 @media (max-width: 680px) {
   .search-pill,
-  .hotkey-status {
+  .volume-control {
     display: none;
   }
 
