@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Mic, Volume2 } from "lucide-react";
+
+const METER_SEGMENTS = 14;
 
 interface DeviceDropdownProps {
   tag: "IN" | "OUT";
@@ -7,6 +10,7 @@ interface DeviceDropdownProps {
   selectedId: string;
   fallbackLabel: string;
   fallbackItemPrefix: string;
+  level: number;
   onSelect: (deviceId: string) => void;
 }
 
@@ -17,6 +21,7 @@ export const DeviceDropdown = ({
   selectedId,
   fallbackLabel,
   fallbackItemPrefix,
+  level,
   onSelect,
 }: DeviceDropdownProps) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -59,11 +64,34 @@ export const DeviceDropdown = ({
   const selectedOption =
     options.find((option) => option.id === selectedId) ?? options[0];
 
+  const activeSegments = Math.round(
+    (Math.max(0, Math.min(100, level)) / 100) * METER_SEGMENTS,
+  );
+
   return (
     <div
       className={isOpen ? "device-dropdown device-dropdown--open" : "device-dropdown"}
       ref={containerRef}
     >
+      <div className="device-meter" aria-hidden="true">
+        {Array.from({ length: METER_SEGMENTS }, (_, idx) => {
+          const isLit = idx < activeSegments;
+          const isPeak = isLit && idx >= METER_SEGMENTS - 2;
+          return (
+            <span
+              key={idx}
+              className={
+                isPeak
+                  ? "device-meter-seg device-meter-seg--peak"
+                  : isLit
+                    ? "device-meter-seg device-meter-seg--on"
+                    : "device-meter-seg"
+              }
+            />
+          );
+        })}
+      </div>
+
       <button
         type="button"
         className="device-trigger"
@@ -72,26 +100,22 @@ export const DeviceDropdown = ({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
       >
-        <span className="device-tag">{tag}</span>
+        <span className="device-icon" aria-hidden="true">
+          {tag === "IN" ? (
+            <Mic size={13} strokeWidth={2} />
+          ) : (
+            <Volume2 size={13} strokeWidth={2} />
+          )}
+        </span>
         <span className="device-value" title={selectedOption.label}>
           {selectedOption.label}
         </span>
-        <svg
+        <ChevronDown
           className="device-chevron"
-          width="11"
-          height="11"
-          viewBox="0 0 16 16"
-          fill="none"
+          size={12}
+          strokeWidth={2}
           aria-hidden="true"
-        >
-          <path
-            d="M4 6L8 10L12 6"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        />
       </button>
 
       {isOpen && (

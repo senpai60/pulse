@@ -418,7 +418,7 @@ button {
 
 /* Bottom Control Dock */
 .dock {
-  height: 50px;
+  height: 58px;
   flex-shrink: 0;
   padding: 0 20px;
   display: flex;
@@ -432,15 +432,41 @@ button {
 
 .dock-left {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+  gap: 10px;
   min-width: 0;
   color: var(--text-muted);
 }
 
 .device-dropdown {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   min-width: 0;
+}
+
+.device-meter {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 2.5px;
+  padding: 0 2px;
+}
+
+.device-meter-seg {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.device-meter-seg--on {
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(212, 255, 0, 0.35);
+}
+
+.device-meter-seg--peak {
+  background: #f4ff99;
+  box-shadow: 0 0 8px var(--accent);
 }
 
 .device-trigger {
@@ -462,13 +488,12 @@ button {
   border-color: var(--accent-border);
 }
 
-.device-tag {
+.device-icon {
   flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--accent);
-  letter-spacing: 0.04em;
 }
 
 .device-value {

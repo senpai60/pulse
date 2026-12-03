@@ -260,6 +260,7 @@ const App = () => {
             selectedId={selectedInputId}
             fallbackLabel="Default Mic"
             fallbackItemPrefix="Microphone"
+            level={42}
             onSelect={setSelectedInputId}
           />
 
@@ -270,6 +271,7 @@ const App = () => {
             selectedId={selectedOutputId}
             fallbackLabel="Default Speakers"
             fallbackItemPrefix="Speaker"
+            level={68}
             onSelect={setSelectedOutputId}
           />
         </div>
