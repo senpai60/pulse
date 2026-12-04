@@ -34,6 +34,7 @@ function generateBars(seed: string): number[] {
 
 export function useSoundboard() {
   const [sounds, setSounds] = useState<SoundItem[]>([]);
+  const [allowOverlap, setAllowOverlap] = useState(false);
   const [activeIds, setActiveIds] = useState<string[]>([]);
   const [playbacks, setPlaybacks] = useState<Record<string, ActivePadPlayback>>(
     {},
@@ -125,7 +126,9 @@ export function useSoundboard() {
         )) as Uint8Array;
       }
 
-      const { duration } = await playSoundPad(sound.id, bytes, handlePadEnded);
+      const { duration } = await playSoundPad(sound.id, bytes, handlePadEnded, {
+        exclusive: !allowOverlap,
+      });
 
       if (Number.isFinite(duration)) {
         setDurations((prev) => ({
@@ -136,8 +139,12 @@ export function useSoundboard() {
 
       syncPlaybackSnapshot();
     },
-    [activeIds, handlePadEnded, syncPlaybackSnapshot],
+    [activeIds, allowOverlap, handlePadEnded, syncPlaybackSnapshot],
   );
+
+  const toggleOverlap = useCallback(() => {
+    setAllowOverlap((prev) => !prev);
+  }, []);
 
   const seekPad = useCallback(
     (id: string, progress: number) => {
@@ -242,6 +249,8 @@ export function useSoundboard() {
     pads,
     loading,
     activeCount: activeIds.length,
+    allowOverlap,
+    toggleOverlap,
     importSounds,
     renameSound,
     deleteSound,

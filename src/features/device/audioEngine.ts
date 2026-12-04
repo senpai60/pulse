@@ -219,11 +219,12 @@ function startBufferNode(
   return buffer.duration;
 }
 
-// Zero-latency overlapping soundboard pad playback via AudioBufferSourceNode
+// Zero-latency soundboard pad playback via AudioBufferSourceNode
 export async function playSoundPad(
   id: string,
   bytes?: Uint8Array,
   onEndedCallback?: (endedId: string) => void,
+  options?: { exclusive?: boolean },
 ): Promise<{ duration: number }> {
   const audio = getAudioContext();
 
@@ -237,6 +238,14 @@ export async function playSoundPad(
       throw new Error("Audio data is required to decode pad");
     }
     buffer = await decodeSoundBytes(id, bytes);
+  }
+
+  if (options?.exclusive) {
+    for (const activeId of Array.from(activePadPlaybacks.keys())) {
+      if (activeId !== id) {
+        stopSoundPad(activeId);
+      }
+    }
   }
 
   const duration = startBufferNode(id, buffer, 0, onEndedCallback);

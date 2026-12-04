@@ -292,6 +292,53 @@ button {
   color: var(--text-muted);
 }
 
+.workspace-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.overlap-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  transition:
+    color 0.14s ease,
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.overlap-toggle:hover {
+  color: var(--text-muted);
+  border-color: var(--border-strong);
+}
+
+.overlap-toggle--on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.overlap-toggle--on:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.overlap-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .live-dot {
   width: 6px;
   height: 6px;

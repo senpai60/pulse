@@ -14,6 +14,8 @@ export interface PadViewModel extends SoundItem {
 
 interface SoundPadProps {
   pads: PadViewModel[];
+  allowOverlap: boolean;
+  onToggleOverlap: () => void;
   onPlayPad: (sound: SoundItem) => void;
   onSeekPad: (id: string, progress: number) => void;
   onRenamePad: (id: string, newName: string) => Promise<void>;
@@ -23,6 +25,8 @@ interface SoundPadProps {
 
 const SoundPad: React.FC<SoundPadProps> = ({
   pads,
+  allowOverlap,
+  onToggleOverlap,
   onPlayPad,
   onSeekPad,
   onRenamePad,
@@ -87,9 +91,26 @@ const SoundPad: React.FC<SoundPadProps> = ({
             <span className="live-dot" aria-hidden="true" />
             BANK 01 · MAIN DECK
           </span>
-          <span>
-            {pads.length} {pads.length === 1 ? "PAD" : "PADS"} LOADED
-          </span>
+          <div className="workspace-meta-right">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowOverlap}
+              className={
+                allowOverlap
+                  ? "overlap-toggle overlap-toggle--on"
+                  : "overlap-toggle"
+              }
+              title="Allow multiple sounds to play at the same time"
+              onClick={onToggleOverlap}
+            >
+              <span className="overlap-dot" aria-hidden="true" />
+              <span>OVERLAP</span>
+            </button>
+            <span>
+              {pads.length} {pads.length === 1 ? "PAD" : "PADS"} LOADED
+            </span>
+          </div>
         </div>
 
         <section className="pad-grid" aria-label="Soundboard pads">

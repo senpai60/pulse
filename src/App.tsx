@@ -21,6 +21,8 @@ const App = () => {
   const {
     pads,
     activeCount,
+    allowOverlap,
+    toggleOverlap,
     importSounds,
     renameSound,
     deleteSound,
@@ -292,6 +294,8 @@ const App = () => {
 
       <SoundPad
         pads={pads}
+        allowOverlap={allowOverlap}
+        onToggleOverlap={toggleOverlap}
         onPlayPad={playPad}
         onSeekPad={seekPad}
         onRenamePad={handleRenamePad}
