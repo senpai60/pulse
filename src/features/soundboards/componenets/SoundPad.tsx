@@ -6,6 +6,8 @@ export interface PadViewModel extends SoundItem {
   keybind: string;
   category: string;
   duration: string;
+  elapsed: string | null;
+  progress: number;
   bars: number[];
   active: boolean;
 }
@@ -13,6 +15,7 @@ export interface PadViewModel extends SoundItem {
 interface SoundPadProps {
   pads: PadViewModel[];
   onPlayPad: (sound: SoundItem) => void;
+  onSeekPad: (id: string, progress: number) => void;
   onRenamePad: (id: string, newName: string) => Promise<void>;
   onDeletePad: (id: string) => Promise<void>;
   onAddSound: () => void;
@@ -21,6 +24,7 @@ interface SoundPadProps {
 const SoundPad: React.FC<SoundPadProps> = ({
   pads,
   onPlayPad,
+  onSeekPad,
   onRenamePad,
   onDeletePad,
   onAddSound,
@@ -239,15 +243,39 @@ const SoundPad: React.FC<SoundPadProps> = ({
                       </span>
                       <span className="pad-sub">
                         <span>{pad.category}</span>
-                        <span>{pad.duration}</span>
+                        <span>
+                          {pad.active && pad.elapsed
+                            ? `${pad.elapsed} / ${pad.duration}`
+                            : pad.duration}
+                        </span>
                       </span>
                     </>
                   )}
                 </div>
 
                 {pad.active && (
-                  <div className="pad-progress" aria-hidden="true">
-                    <div className="pad-progress-fill" />
+                  <div
+                    className="pad-slider"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="range"
+                      min={0}
+                      max={1000}
+                      step={1}
+                      value={Math.round(pad.progress * 1000)}
+                      aria-label={`Seek ${pad.name}`}
+                      className="pad-slider-input"
+                      style={
+                        {
+                          "--pad-progress": `${(pad.progress * 100).toFixed(2)}%`,
+                        } as React.CSSProperties
+                      }
+                      onChange={(e) =>
+                        onSeekPad(pad.id, Number(e.target.value) / 1000)
+                      }
+                    />
                   </div>
                 )}
               </div>

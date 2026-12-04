@@ -35,6 +35,11 @@ function generateBars(seed: string): number[] {
 export function useSoundboard(outputDeviceId = "default") {
   const [sounds, setSounds] = useState<SoundItem[]>([]);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [playbackProgress, setPlaybackProgress] = useState<{
+    id: string;
+    currentTime: number;
+    duration: number;
+  } | null>(null);
   const [durations, setDurations] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
 
@@ -88,7 +93,44 @@ export function useSoundboard(outputDeviceId = "default") {
       audioRef.current = null;
     }
     setPlayingId(null);
+    setPlaybackProgress(null);
   }, []);
+
+  useEffect(() => {
+    if (!playingId) return;
+
+    let frameId = 0;
+
+    const tick = () => {
+      const audio = audioRef.current;
+      if (audio) {
+        const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+        setPlaybackProgress({
+          id: playingId,
+          currentTime: audio.currentTime,
+          duration,
+        });
+      }
+      frameId = window.requestAnimationFrame(tick);
+    };
+
+    frameId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [playingId]);
+
+  const seekPad = useCallback(
+    (id: string, progress: number) => {
+      if (playingId !== id || !audioRef.current) return;
+      const duration = audioRef.current.duration;
+      if (!Number.isFinite(duration) || duration <= 0) return;
+
+      const clamped = Math.max(0, Math.min(1, progress));
+      const nextTime = clamped * duration;
+      audioRef.current.currentTime = nextTime;
+      setPlaybackProgress({ id, currentTime: nextTime, duration });
+    },
+    [playingId],
+  );
 
   const playPad = useCallback(
     async (sound: SoundItem) => {
@@ -127,14 +169,25 @@ export function useSoundboard(outputDeviceId = "default") {
 
       audio.onended = () => {
         setPlayingId((current) => (current === sound.id ? null : current));
+        setPlaybackProgress((current) =>
+          current?.id === sound.id ? null : current,
+        );
       };
 
       audio.onerror = () => {
         setPlayingId((current) => (current === sound.id ? null : current));
+        setPlaybackProgress((current) =>
+          current?.id === sound.id ? null : current,
+        );
       };
 
       audioRef.current = audio;
       setPlayingId(sound.id);
+      setPlaybackProgress({
+        id: sound.id,
+        currentTime: 0,
+        duration: Number.isFinite(audio.duration) ? audio.duration : 0,
+      });
       await audio.play();
     },
     [getAudioUrl, outputDeviceId, playingId, stopAll],
@@ -220,14 +273,26 @@ export function useSoundboard(outputDeviceId = "default") {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [playPad, sounds, stopAll]);
 
-  const pads = sounds.map((sound, index) => ({
-    ...sound,
-    keybind: KEYBINDS[index] ?? String(index + 1),
-    category: sound.extension.replace(".", "").toUpperCase() || "AUDIO",
-    duration: durations[sound.id] ?? "--",
-    bars: generateBars(sound.id),
-    active: playingId === sound.id,
-  }));
+  const pads = sounds.map((sound, index) => {
+    const isActive = playingId === sound.id;
+    const activeState =
+      isActive && playbackProgress?.id === sound.id ? playbackProgress : null;
+    const progress =
+      activeState && activeState.duration > 0
+        ? Math.min(1, Math.max(0, activeState.currentTime / activeState.duration))
+        : 0;
+
+    return {
+      ...sound,
+      keybind: KEYBINDS[index] ?? String(index + 1),
+      category: sound.extension.replace(".", "").toUpperCase() || "AUDIO",
+      duration: durations[sound.id] ?? "--",
+      elapsed: activeState ? `${activeState.currentTime.toFixed(1)}s` : null,
+      progress,
+      bars: generateBars(sound.id),
+      active: isActive,
+    };
+  });
 
   return {
     pads,
@@ -237,6 +302,7 @@ export function useSoundboard(outputDeviceId = "default") {
     renameSound,
     deleteSound,
     playPad,
+    seekPad,
     stopAll,
   };
 }

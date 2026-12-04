@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Copy, Minus, Square, X } from "lucide-react";
 import { useDeviceContext } from "./context/DeviceContext";
 import { DeviceDropdown } from "./components/DeviceDropdown";
 import { useSoundboard } from "./features/soundboards/hooks/useSoundboard";
@@ -16,8 +17,25 @@ const App = () => {
   const [selectedInputId, setSelectedInputId] = useState("default");
   const [selectedOutputId, setSelectedOutputId] = useState("default");
 
-  const { pads, importSounds, renameSound, deleteSound, playPad, stopAll } =
-    useSoundboard(selectedOutputId);
+  const {
+    pads,
+    importSounds,
+    renameSound,
+    deleteSound,
+    playPad,
+    seekPad,
+    stopAll,
+  } = useSoundboard(selectedOutputId);
+
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    const controls = window.windowControls;
+    if (!controls) return;
+
+    void controls.isMaximized().then(setIsMaximized);
+    return controls.onMaximizedChange(setIsMaximized);
+  }, []);
 
   const handleImportSounds = async () => {
     try {
@@ -204,12 +222,51 @@ const App = () => {
             </svg>
             Add Sound
           </button>
+
+          <div className="window-controls" aria-label="Window controls">
+            <button
+              type="button"
+              className="win-btn"
+              title="Minimize"
+              aria-label="Minimize window"
+              onClick={() => void window.windowControls?.minimize()}
+            >
+              <Minus size={13} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              className="win-btn"
+              title={isMaximized ? "Restore" : "Maximize"}
+              aria-label={isMaximized ? "Restore window" : "Maximize window"}
+              onClick={() =>
+                void window.windowControls
+                  ?.toggleMaximize()
+                  .then(setIsMaximized)
+              }
+            >
+              {isMaximized ? (
+                <Copy size={11} strokeWidth={2} />
+              ) : (
+                <Square size={11} strokeWidth={2} />
+              )}
+            </button>
+            <button
+              type="button"
+              className="win-btn win-btn--close"
+              title="Close"
+              aria-label="Close window"
+              onClick={() => void window.windowControls?.close()}
+            >
+              <X size={13} strokeWidth={2} />
+            </button>
+          </div>
         </div>
       </header>
 
       <SoundPad
         pads={pads}
         onPlayPad={playPad}
+        onSeekPad={seekPad}
         onRenamePad={handleRenamePad}
         onDeletePad={handleDeletePad}
         onAddSound={handleImportSounds}
