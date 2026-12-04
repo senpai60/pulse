@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  createMeterBuffer,
-  readAnalyserLevel,
-} from "../../device/audioMeter";
-
-type SinkAwareAudioContext = AudioContext & {
-  setSinkId?: (sinkId: string) => Promise<void>;
-};
+  evictDecodedPadBuffer,
+  getActivePadPlaybacks,
+  hasDecodedPadBuffer,
+  playSoundPad,
+  seekSoundPad,
+  stopAllSoundPads,
+  stopSoundPad,
+  type ActivePadPlayback,
+} from "../../device/audioEngine";
 
 export interface SoundItem {
   id: string;
@@ -19,16 +21,6 @@ export interface SoundItem {
 
 const KEYBINDS = ["1", "2", "3", "4", "5", "6", "7", "8", "Q", "W", "E", "R"];
 
-const MIME_MAP: Record<string, string> = {
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".m4a": "audio/mp4",
-  ".flac": "audio/flac",
-};
-
-const audioUrlCache = new Map();
-
 function generateBars(seed: string): number[] {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
@@ -40,24 +32,14 @@ function generateBars(seed: string): number[] {
   });
 }
 
-export function useSoundboard(outputDeviceId = "default") {
+export function useSoundboard() {
   const [sounds, setSounds] = useState<SoundItem[]>([]);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const [playbackProgress, setPlaybackProgress] = useState<{
-    id: string;
-    currentTime: number;
-    duration: number;
-  } | null>(null);
+  const [activeIds, setActiveIds] = useState<string[]>([]);
+  const [playbacks, setPlaybacks] = useState<Record<string, ActivePadPlayback>>(
+    {},
+  );
   const [durations, setDurations] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const padContextRef = useRef<AudioContext | null>(null);
-  const padAnalyserRef = useRef<AnalyserNode | null>(null);
-  const padMeterBufferRef = useRef<ReturnType<typeof createMeterBuffer> | null>(
-    null,
-  );
-  const padSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
 
   const loadLibrary = useCallback(async () => {
     try {
@@ -76,190 +58,96 @@ export function useSoundboard(outputDeviceId = "default") {
 
   useEffect(() => {
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-      padSourceRef.current?.disconnect();
-      padSourceRef.current = null;
-      if (padContextRef.current) {
-        void padContextRef.current.close();
-        padContextRef.current = null;
-      }
-      padAnalyserRef.current = null;
-      padMeterBufferRef.current = null;
+      stopAllSoundPads();
     };
   }, []);
 
-  const ensurePadAudioGraph = useCallback(async () => {
-    if (!padContextRef.current) {
-      const ctx = new AudioContext({ latencyHint: "interactive" });
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.65;
-      analyser.connect(ctx.destination);
-
-      padContextRef.current = ctx;
-      padAnalyserRef.current = analyser;
-      padMeterBufferRef.current = createMeterBuffer(analyser);
-    }
-
-    const ctx = padContextRef.current;
-    if (ctx.state === "suspended") {
-      await ctx.resume();
-    }
-
-    const sinkCtx = ctx as SinkAwareAudioContext;
-    if (typeof sinkCtx.setSinkId === "function") {
-      await sinkCtx
-        .setSinkId(outputDeviceId === "default" ? "" : outputDeviceId)
-        .catch(() => {});
-    }
-
-    return {
-      ctx,
-      analyser: padAnalyserRef.current!,
-    };
-  }, [outputDeviceId]);
-
-  useEffect(() => {
-    const ctx = padContextRef.current as SinkAwareAudioContext | null;
-    if (!ctx || typeof ctx.setSinkId !== "function") return;
-    void ctx
-      .setSinkId(outputDeviceId === "default" ? "" : outputDeviceId)
-      .catch(() => {});
-  }, [outputDeviceId]);
-
-  const getAudioUrl = useCallback(async (sound: SoundItem) => {
-    const cached = audioUrlCache.get(sound.id);
-    if (cached) return cached as string;
-
-    const bytes = (await window.ipcRenderer.invoke(
-      "soundboard:get-audio",
-      sound.id,
-    )) as Uint8Array;
-
-    const mimeType = MIME_MAP[sound.extension.toLowerCase()] || "audio/mpeg";
-    const blob = new Blob([bytes.slice()], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-
-    audioUrlCache.set(sound.id, url);
-    return url;
+  const syncPlaybackSnapshot = useCallback(() => {
+    const snapshot = getActivePadPlaybacks();
+    setPlaybacks(snapshot);
+    setActiveIds(Object.keys(snapshot));
   }, []);
 
-  const stopAll = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      audioRef.current = null;
-    }
-    padSourceRef.current?.disconnect();
-    padSourceRef.current = null;
-    setPlayingId(null);
-    setPlaybackProgress(null);
-  }, []);
+  const handlePadEnded = useCallback(
+    (endedId: string) => {
+      setActiveIds((prev) => prev.filter((id) => id !== endedId));
+      setPlaybacks((prev) => {
+        if (!(endedId in prev)) return prev;
+        const next = { ...prev };
+        delete next[endedId];
+        return next;
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (!playingId) return;
+    if (activeIds.length === 0) return;
 
     let frameId = 0;
 
     const tick = () => {
-      const audio = audioRef.current;
-      if (audio) {
-        const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
-        setPlaybackProgress({
-          id: playingId,
-          currentTime: audio.currentTime,
-          duration,
-        });
+      const snapshot = getActivePadPlaybacks();
+      setPlaybacks(snapshot);
+
+      const nextIds = Object.keys(snapshot);
+      if (nextIds.length === 0) {
+        setActiveIds([]);
+        return;
       }
+
       frameId = window.requestAnimationFrame(tick);
     };
 
     frameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frameId);
-  }, [playingId]);
+  }, [activeIds.length]);
 
-  const seekPad = useCallback(
-    (id: string, progress: number) => {
-      if (playingId !== id || !audioRef.current) return;
-      const duration = audioRef.current.duration;
-      if (!Number.isFinite(duration) || duration <= 0) return;
-
-      const clamped = Math.max(0, Math.min(1, progress));
-      const nextTime = clamped * duration;
-      audioRef.current.currentTime = nextTime;
-      setPlaybackProgress({ id, currentTime: nextTime, duration });
-    },
-    [playingId],
-  );
+  const stopAll = useCallback(() => {
+    stopAllSoundPads();
+    setActiveIds([]);
+    setPlaybacks({});
+  }, []);
 
   const playPad = useCallback(
     async (sound: SoundItem) => {
-      if (playingId === sound.id) {
-        stopAll();
+      if (activeIds.includes(sound.id)) {
+        stopSoundPad(sound.id);
+        syncPlaybackSnapshot();
         return;
       }
 
-      stopAll();
+      let bytes: Uint8Array | undefined;
+      if (!hasDecodedPadBuffer(sound.id)) {
+        bytes = (await window.ipcRenderer.invoke(
+          "soundboard:get-audio",
+          sound.id,
+        )) as Uint8Array;
+      }
 
-      const url = await getAudioUrl(sound);
-      const audio = new Audio(url);
-      const { ctx, analyser } = await ensurePadAudioGraph();
-      const source = ctx.createMediaElementSource(audio);
-      source.connect(analyser);
-      padSourceRef.current = source;
+      const { duration } = await playSoundPad(sound.id, bytes, handlePadEnded);
 
-      audio.onloadedmetadata = () => {
-        if (Number.isFinite(audio.duration)) {
-          setDurations((prev) => ({
-            ...prev,
-            [sound.id]: `${audio.duration.toFixed(1)}s`,
-          }));
-        }
-      };
+      if (Number.isFinite(duration)) {
+        setDurations((prev) => ({
+          ...prev,
+          [sound.id]: `${duration.toFixed(1)}s`,
+        }));
+      }
 
-      audio.onended = () => {
-        source.disconnect();
-        if (padSourceRef.current === source) {
-          padSourceRef.current = null;
-        }
-        setPlayingId((current) => (current === sound.id ? null : current));
-        setPlaybackProgress((current) =>
-          current?.id === sound.id ? null : current,
-        );
-      };
-
-      audio.onerror = () => {
-        source.disconnect();
-        if (padSourceRef.current === source) {
-          padSourceRef.current = null;
-        }
-        setPlayingId((current) => (current === sound.id ? null : current));
-        setPlaybackProgress((current) =>
-          current?.id === sound.id ? null : current,
-        );
-      };
-
-      audioRef.current = audio;
-      setPlayingId(sound.id);
-      setPlaybackProgress({
-        id: sound.id,
-        currentTime: 0,
-        duration: Number.isFinite(audio.duration) ? audio.duration : 0,
-      });
-      await audio.play();
+      syncPlaybackSnapshot();
     },
-    [ensurePadAudioGraph, getAudioUrl, playingId, stopAll],
+    [activeIds, handlePadEnded, syncPlaybackSnapshot],
   );
 
-  const getPadOutputLevel = useCallback(() => {
-    if (!playingId || !padAnalyserRef.current || !padMeterBufferRef.current) {
-      return 0;
-    }
-    return readAnalyserLevel(padAnalyserRef.current, padMeterBufferRef.current);
-  }, [playingId]);
+  const seekPad = useCallback(
+    (id: string, progress: number) => {
+      const result = seekSoundPad(id, progress, handlePadEnded);
+      if (result !== null) {
+        syncPlaybackSnapshot();
+      }
+    },
+    [handlePadEnded, syncPlaybackSnapshot],
+  );
 
   const importSounds = useCallback(async () => {
     const imported = (await window.ipcRenderer.invoke(
@@ -287,17 +175,10 @@ export function useSoundboard(outputDeviceId = "default") {
 
   const deleteSound = useCallback(
     async (id: string) => {
-      if (playingId === id) {
-        stopAll();
-      }
+      evictDecodedPadBuffer(id);
+      syncPlaybackSnapshot();
 
       await window.ipcRenderer.invoke("soundboard:delete", id);
-
-      const cachedUrl = audioUrlCache.get(id);
-      if (cachedUrl) {
-        URL.revokeObjectURL(cachedUrl);
-        audioUrlCache.delete(id);
-      }
 
       setSounds((prev) => prev.filter((item) => item.id !== id));
       setDurations((prev) => {
@@ -307,7 +188,7 @@ export function useSoundboard(outputDeviceId = "default") {
         return next;
       });
     },
-    [playingId, stopAll],
+    [syncPlaybackSnapshot],
   );
 
   useEffect(() => {
@@ -333,7 +214,7 @@ export function useSoundboard(outputDeviceId = "default") {
       const padIndex = KEYBINDS.indexOf(pressed);
       if (padIndex !== -1 && sounds[padIndex]) {
         e.preventDefault();
-        playPad(sounds[padIndex]);
+        void playPad(sounds[padIndex]);
       }
     };
 
@@ -342,21 +223,16 @@ export function useSoundboard(outputDeviceId = "default") {
   }, [playPad, sounds, stopAll]);
 
   const pads = sounds.map((sound, index) => {
-    const isActive = playingId === sound.id;
-    const activeState =
-      isActive && playbackProgress?.id === sound.id ? playbackProgress : null;
-    const progress =
-      activeState && activeState.duration > 0
-        ? Math.min(1, Math.max(0, activeState.currentTime / activeState.duration))
-        : 0;
+    const playback = playbacks[sound.id];
+    const isActive = activeIds.includes(sound.id) || Boolean(playback);
 
     return {
       ...sound,
       keybind: KEYBINDS[index] ?? String(index + 1),
       category: sound.extension.replace(".", "").toUpperCase() || "AUDIO",
       duration: durations[sound.id] ?? "--",
-      elapsed: activeState ? `${activeState.currentTime.toFixed(1)}s` : null,
-      progress,
+      elapsed: playback ? `${playback.currentTime.toFixed(1)}s` : null,
+      progress: playback ? playback.progress : 0,
       bars: generateBars(sound.id),
       active: isActive,
     };
@@ -365,13 +241,12 @@ export function useSoundboard(outputDeviceId = "default") {
   return {
     pads,
     loading,
-    playingId,
+    activeCount: activeIds.length,
     importSounds,
     renameSound,
     deleteSound,
     playPad,
     seekPad,
     stopAll,
-    getPadOutputLevel,
   };
 }

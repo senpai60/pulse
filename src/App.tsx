@@ -20,15 +20,14 @@ const App = () => {
 
   const {
     pads,
-    playingId,
+    activeCount,
     importSounds,
     renameSound,
     deleteSound,
     playPad,
     seekPad,
     stopAll,
-    getPadOutputLevel,
-  } = useSoundboard(selectedOutputId);
+  } = useSoundboard();
 
   const [isMaximized, setIsMaximized] = useState(false);
   const [inputLevel, setInputLevel] = useState(0);
@@ -82,7 +81,7 @@ const App = () => {
   const [engineRunning, setEngineRunning] = useState(false);
 
   useEffect(() => {
-    if (!engineRunning && !playingId) {
+    if (!engineRunning && activeCount === 0) {
       setInputLevel(0);
       setOutputLevel(0);
       return;
@@ -91,10 +90,7 @@ const App = () => {
     let frameId = 0;
 
     const updateMeters = () => {
-      const engineLevels = getEngineSignalLevels();
-      const padOutput = getPadOutputLevel();
-      const nextInput = engineLevels.input;
-      const nextOutput = Math.max(engineLevels.output, padOutput);
+      const { input: nextInput, output: nextOutput } = getEngineSignalLevels();
 
       setInputLevel((prev) =>
         nextInput >= prev ? nextInput : prev * 0.78 < 1 ? 0 : prev * 0.78,
@@ -108,7 +104,7 @@ const App = () => {
 
     frameId = window.requestAnimationFrame(updateMeters);
     return () => window.cancelAnimationFrame(frameId);
-  }, [engineRunning, playingId, getPadOutputLevel]);
+  }, [engineRunning, activeCount]);
 
   const handleStartAudio = async () => {
     try {
@@ -157,10 +153,7 @@ const App = () => {
     setError(null);
 
     try {
-      if (engineRunning) {
-        await changeOutputDevice(deviceId);
-      }
-
+      await changeOutputDevice(deviceId);
       setSelectedOutputId(deviceId);
       setStatus("Output updated");
     } catch (err) {
