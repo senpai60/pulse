@@ -1,147 +1,144 @@
-import { app, BrowserWindow, session, ipcMain, dialog } from "electron";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
-import fs from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-const __dirname$1 = path.dirname(fileURLToPath(import.meta.url));
-process.env.APP_ROOT = path.join(__dirname$1, "..");
-const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"];
-const MAIN_DIST = path.join(process.env.APP_ROOT, "dist-electron");
-const RENDERER_DIST = path.join(process.env.APP_ROOT, "dist");
-process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, "public") : RENDERER_DIST;
-let win = null;
-const getSoundDirectory = () => path.join(app.getPath("userData"), "sounds", "audio");
-const getLibraryPath = () => path.join(app.getPath("userData"), "sounds", "library.json");
-async function readLibrary() {
-  const libraryPath = getLibraryPath();
+import { app as u, dialog as _, ipcMain as c, BrowserWindow as b, session as E } from "electron";
+import { fileURLToPath as j } from "node:url";
+import r from "node:path";
+import { randomUUID as N } from "node:crypto";
+import d from "node:fs/promises";
+const p = () => r.join(u.getPath("userData"), "sounds", "audio"), O = () => r.join(u.getPath("userData"), "sounds", "library.json");
+function h(e) {
+  if (typeof e != "string" || !/^[\w-]+$/.test(e))
+    throw new Error("Invalid sound ID");
+}
+async function l() {
+  const e = O();
   try {
-    const content = await fs.readFile(libraryPath, "utf-8");
-    return JSON.parse(content);
-  } catch (error) {
-    if (error.code === "ENOENT") {
+    const n = await d.readFile(e, "utf-8");
+    return JSON.parse(n);
+  } catch (n) {
+    if (n.code === "ENOENT")
       return [];
+    throw n;
+  }
+}
+async function y(e) {
+  const n = O();
+  await d.mkdir(r.dirname(n), { recursive: !0 }), await d.writeFile(n, JSON.stringify(e, null, 2), "utf-8");
+}
+async function A(e) {
+  h(e);
+  const t = (await l()).find((i) => i.id === e);
+  if (!t)
+    throw new Error("Sound not found");
+  const o = r.join(p(), t.fileName), s = await d.readFile(o);
+  return new Uint8Array(s);
+}
+async function L(e, n) {
+  if (h(e), typeof n != "string")
+    throw new Error("Invalid sound name");
+  const t = n.trim().slice(0, 80);
+  if (!t)
+    throw new Error("Sound name cannot be empty");
+  const o = await l(), s = o.findIndex((f) => f.id === e);
+  if (s === -1)
+    throw new Error("Sound not found");
+  const i = {
+    ...o[s],
+    name: t
+  };
+  return o[s] = i, await y(o), i;
+}
+async function U(e) {
+  h(e);
+  const n = await l(), t = n.find((i) => i.id === e);
+  if (!t)
+    throw new Error("Sound not found");
+  const o = n.filter((i) => i.id !== e);
+  await y(o);
+  const s = r.join(p(), t.fileName);
+  try {
+    await d.unlink(s);
+  } catch (i) {
+    if (i.code !== "ENOENT")
+      throw i;
+  }
+  return { id: e };
+}
+const I = {
+  title: "Import Sounds",
+  properties: ["openFile", "multiSelections"],
+  filters: [
+    {
+      name: "Audio Files",
+      extensions: ["mp3", "wav", "ogg", "m4a", "flac"]
     }
-    throw error;
-  }
-}
-async function writeLibrary(sounds) {
-  const libraryPath = getLibraryPath();
-  await fs.mkdir(path.dirname(libraryPath), { recursive: true });
-  await fs.writeFile(libraryPath, JSON.stringify(sounds, null, 2), "utf-8");
-}
-async function importSounds() {
-  const result = await dialog.showOpenDialog(win ?? void 0, {
-    title: "Import Sounds",
-    properties: ["openFile", "multiSelections"],
-    filters: [
-      {
-        name: "Audio Files",
-        extensions: ["mp3", "wav", "ogg", "m4a", "flac"]
-      }
-    ]
-  });
-  if (result.canceled || result.filePaths.length === 0) {
+  ]
+};
+async function V(e) {
+  const n = e ? await _.showOpenDialog(e, I) : await _.showOpenDialog(I);
+  if (n.canceled || n.filePaths.length === 0)
     return [];
-  }
-  const soundDirectory = getSoundDirectory();
-  await fs.mkdir(soundDirectory, { recursive: true });
-  const sounds = await readLibrary();
-  const importedSounds = [];
-  for (const sourcePath of result.filePaths) {
-    const originalName = path.basename(sourcePath);
-    const extension = path.extname(sourcePath).toLowerCase();
-    const id = randomUUID();
-    const fileName = `${id}${extension}`;
-    const destinationPath = path.join(soundDirectory, fileName);
-    await fs.copyFile(sourcePath, destinationPath);
-    const sound = {
-      id,
-      name: path.basename(originalName, extension),
-      originalName,
-      fileName,
-      extension,
+  const t = p();
+  await d.mkdir(t, { recursive: !0 });
+  const o = await l(), s = [];
+  for (const i of n.filePaths) {
+    const f = r.basename(i), m = r.extname(i).toLowerCase(), g = N(), S = `${g}${m}`, T = r.join(t, S);
+    await d.copyFile(i, T);
+    const P = {
+      id: g,
+      name: r.basename(f, m),
+      originalName: f,
+      fileName: S,
+      extension: m,
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    sounds.push(sound);
-    importedSounds.push(sound);
+    o.push(P), s.push(P);
   }
-  await writeLibrary(sounds);
-  return importedSounds;
+  return await y(o), s;
 }
-function registerSoundboardHandlers() {
-  ipcMain.handle("soundboard:import", async () => {
-    return importSounds();
-  });
-  ipcMain.handle("soundboard:list", async () => {
-    return readLibrary();
-  });
-  ipcMain.handle("soundboard:get-audio", async (_event, id) => {
-    if (typeof id !== "string" || !/^[\w-]+$/.test(id)) {
-      throw new Error("Invalid sound ID");
-    }
-    const sounds = await readLibrary();
-    const sound = sounds.find((item) => item.id === id);
-    if (!sound) {
-      throw new Error("Sound not found");
-    }
-    const filePath = path.join(getSoundDirectory(), sound.fileName);
-    const buffer = await fs.readFile(filePath);
-    return new Uint8Array(buffer);
-  });
+function x(e) {
+  c.handle("soundboard:import", async () => V(e())), c.handle("soundboard:list", async () => l()), c.handle("soundboard:get-audio", async (n, t) => A(t)), c.handle(
+    "soundboard:rename",
+    async (n, t, o) => L(t, o)
+  ), c.handle("soundboard:delete", async (n, t) => U(t));
 }
-function createWindow() {
-  win = new BrowserWindow({
-    icon: path.join(process.env.VITE_PUBLIC, "electron-vite.svg"),
+const v = r.dirname(j(import.meta.url));
+process.env.APP_ROOT = r.join(v, "..");
+const w = process.env.VITE_DEV_SERVER_URL, B = r.join(process.env.APP_ROOT, "dist-electron"), D = r.join(process.env.APP_ROOT, "dist");
+process.env.VITE_PUBLIC = w ? r.join(process.env.APP_ROOT, "public") : D;
+let a = null;
+function R() {
+  a = new b({
+    icon: r.join(process.env.VITE_PUBLIC, "electron-vite.svg"),
     webPreferences: {
-      preload: path.join(__dirname$1, "preload.mjs"),
-      contextIsolation: true,
-      nodeIntegration: false
+      preload: r.join(v, "preload.mjs"),
+      contextIsolation: !0,
+      nodeIntegration: !1
     }
-  });
-  win.webContents.on("did-finish-load", () => {
-    win == null ? void 0 : win.webContents.send("main-process-message", (/* @__PURE__ */ new Date()).toLocaleString());
-  });
-  if (VITE_DEV_SERVER_URL) {
-    win.loadURL(VITE_DEV_SERVER_URL);
-  } else {
-    win.loadFile(path.join(RENDERER_DIST, "index.html"));
-  }
+  }), a.webContents.on("did-finish-load", () => {
+    a == null || a.webContents.send("main-process-message", (/* @__PURE__ */ new Date()).toLocaleString());
+  }), w ? a.loadURL(w) : a.loadFile(r.join(D, "index.html"));
 }
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-    win = null;
-  }
+u.on("window-all-closed", () => {
+  process.platform !== "darwin" && (u.quit(), a = null);
 });
-app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
-    createWindow();
-  }
+u.on("activate", () => {
+  b.getAllWindows().length === 0 && R();
 });
-app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler(
-    (_webContents, permission, callback, details) => {
-      var _a;
-      if (permission === "media" && "mediaTypes" in details && ((_a = details.mediaTypes) == null ? void 0 : _a.includes("audio"))) {
-        callback(true);
+u.whenReady().then(() => {
+  E.defaultSession.setPermissionRequestHandler(
+    (e, n, t, o) => {
+      var s;
+      if (n === "media" && "mediaTypes" in o && ((s = o.mediaTypes) != null && s.includes("audio"))) {
+        t(!0);
         return;
       }
-      callback(false);
+      t(!1);
     }
-  );
-  session.defaultSession.setPermissionCheckHandler(
-    (_webContents, permission, _requestingOrigin, details) => {
-      if (permission === "media" && details.mediaType === "audio") {
-        return true;
-      }
-      return false;
-    }
-  );
-  registerSoundboardHandlers();
-  createWindow();
+  ), E.defaultSession.setPermissionCheckHandler(
+    (e, n, t, o) => n === "media" && o.mediaType === "audio"
+  ), x(() => a), R();
 });
 export {
-  MAIN_DIST,
-  RENDERER_DIST,
-  VITE_DEV_SERVER_URL
+  B as MAIN_DIST,
+  D as RENDERER_DIST,
+  w as VITE_DEV_SERVER_URL
 };

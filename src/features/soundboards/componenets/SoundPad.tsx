@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, Pencil, Trash2, X } from "lucide-react";
 import { SoundItem } from "../hooks/useSoundboard";
 
 export interface PadViewModel extends SoundItem {
@@ -12,10 +13,68 @@ export interface PadViewModel extends SoundItem {
 interface SoundPadProps {
   pads: PadViewModel[];
   onPlayPad: (sound: SoundItem) => void;
+  onRenamePad: (id: string, newName: string) => Promise<void>;
+  onDeletePad: (id: string) => Promise<void>;
   onAddSound: () => void;
 }
 
-const SoundPad: React.FC<SoundPadProps> = ({ pads, onPlayPad, onAddSound }) => {
+const SoundPad: React.FC<SoundPadProps> = ({
+  pads,
+  onPlayPad,
+  onRenamePad,
+  onDeletePad,
+  onAddSound,
+}) => {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editingId) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editingId]);
+
+  const startRename = (pad: PadViewModel) => {
+    setConfirmDeleteId(null);
+    setEditingId(pad.id);
+    setDraftName(pad.name);
+  };
+
+  const cancelRename = () => {
+    setEditingId(null);
+    setDraftName("");
+  };
+
+  const commitRename = async (pad: PadViewModel) => {
+    const trimmed = draftName.trim();
+    if (!trimmed || trimmed === pad.name) {
+      cancelRename();
+      return;
+    }
+
+    setBusyId(pad.id);
+    try {
+      await onRenamePad(pad.id, trimmed);
+      cancelRename();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setBusyId(id);
+    try {
+      await onDeletePad(id);
+      setConfirmDeleteId(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <main className="workspace">
       <div className="workspace-inner">
@@ -30,37 +89,170 @@ const SoundPad: React.FC<SoundPadProps> = ({ pads, onPlayPad, onAddSound }) => {
         </div>
 
         <section className="pad-grid" aria-label="Soundboard pads">
-          {pads.map((pad) => (
-            <button
-              key={pad.id}
-              type="button"
-              onClick={() => onPlayPad(pad)}
-              className={pad.active ? "pad pad--active" : "pad"}
-            >
-              <div className="pad-top">
-                <span className="pad-key">{pad.keybind}</span>
-                <span className="pad-wave" aria-hidden="true">
-                  {pad.bars.map((height, idx) => (
-                    <span key={idx} style={{ height: `${height}px` }} />
-                  ))}
-                </span>
-              </div>
+          {pads.map((pad) => {
+            const isEditing = editingId === pad.id;
+            const isConfirmingDelete = confirmDeleteId === pad.id;
+            const isBusy = busyId === pad.id;
 
-              <div className="pad-bottom">
-                <span className="pad-title">{pad.name}</span>
-                <span className="pad-sub">
-                  <span>{pad.category}</span>
-                  <span>{pad.duration}</span>
-                </span>
-              </div>
+            return (
+              <div
+                key={pad.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Play ${pad.name}`}
+                onClick={() => {
+                  if (!isEditing && !isConfirmingDelete && !isBusy) {
+                    onPlayPad(pad);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (isEditing || isConfirmingDelete) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onPlayPad(pad);
+                  }
+                }}
+                className={
+                  pad.active
+                    ? "pad pad--active"
+                    : isEditing || isConfirmingDelete
+                      ? "pad pad--editing"
+                      : "pad"
+                }
+              >
+                <div className="pad-top">
+                  <span className="pad-key">{pad.keybind}</span>
 
-              {pad.active && (
-                <div className="pad-progress" aria-hidden="true">
-                  <div className="pad-progress-fill" />
+                  <div
+                    className="pad-top-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {!isEditing && !isConfirmingDelete && (
+                      <div className="pad-actions">
+                        <button
+                          type="button"
+                          className="pad-action-btn"
+                          title={`Rename ${pad.name}`}
+                          aria-label={`Rename ${pad.name}`}
+                          onClick={() => startRename(pad)}
+                        >
+                          <Pencil size={11} strokeWidth={2} />
+                        </button>
+                        <button
+                          type="button"
+                          className="pad-action-btn pad-action-btn--danger"
+                          title={`Delete ${pad.name}`}
+                          aria-label={`Delete ${pad.name}`}
+                          onClick={() => {
+                            cancelRename();
+                            setConfirmDeleteId(pad.id);
+                          }}
+                        >
+                          <Trash2 size={11} strokeWidth={2} />
+                        </button>
+                      </div>
+                    )}
+
+                    <span className="pad-wave" aria-hidden="true">
+                      {pad.bars.map((height, idx) => (
+                        <span key={idx} style={{ height: `${height}px` }} />
+                      ))}
+                    </span>
+                  </div>
                 </div>
-              )}
-            </button>
-          ))}
+
+                <div className="pad-bottom">
+                  {isEditing ? (
+                    <form
+                      className="pad-rename-form"
+                      onClick={(e) => e.stopPropagation()}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void commitRename(pad);
+                      }}
+                    >
+                      <input
+                        ref={inputRef}
+                        type="text"
+                        className="pad-rename-input"
+                        value={draftName}
+                        maxLength={80}
+                        disabled={isBusy}
+                        aria-label="New sound name"
+                        onChange={(e) => setDraftName(e.target.value)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === "Escape") {
+                            cancelRename();
+                          }
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="pad-inline-btn pad-inline-btn--accent"
+                        disabled={isBusy}
+                        title="Save name"
+                        aria-label="Save name"
+                      >
+                        <Check size={12} strokeWidth={2.2} />
+                      </button>
+                      <button
+                        type="button"
+                        className="pad-inline-btn"
+                        disabled={isBusy}
+                        title="Cancel rename"
+                        aria-label="Cancel rename"
+                        onClick={cancelRename}
+                      >
+                        <X size={12} strokeWidth={2.2} />
+                      </button>
+                    </form>
+                  ) : isConfirmingDelete ? (
+                    <div
+                      className="pad-delete-confirm"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="pad-delete-label">Remove pad?</span>
+                      <div className="pad-delete-actions">
+                        <button
+                          type="button"
+                          className="pad-delete-btn pad-delete-btn--confirm"
+                          disabled={isBusy}
+                          onClick={() => void handleDelete(pad.id)}
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="pad-delete-btn"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="pad-title" title={pad.name}>
+                        {pad.name}
+                      </span>
+                      <span className="pad-sub">
+                        <span>{pad.category}</span>
+                        <span>{pad.duration}</span>
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {pad.active && (
+                  <div className="pad-progress" aria-hidden="true">
+                    <div className="pad-progress-fill" />
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
           <button type="button" className="pad pad--empty" onClick={onAddSound}>
             <svg

@@ -1,40 +1,22 @@
 import { useEffect, useState } from "react";
-import { RotateCw, Volume2 } from "lucide-react";
 import { useDeviceContext } from "./context/DeviceContext";
 import { DeviceDropdown } from "./components/DeviceDropdown";
 import { useSoundboard } from "./features/soundboards/hooks/useSoundboard";
 
 import {
-  selectMicrophone,
-  selectOutputDevice,
-} from "./features/device/audioManager";
-
-import {
   startAudioEngine,
   changeInputDevice,
   changeOutputDevice,
-  playTestSound,
-  playSound,
   stopAudioEngine,
-  isAudioEngineRunning,
 } from "./features/device/audioEngine";
 import SoundPad from "./features/soundboards/componenets/SoundPad";
-
-interface SoundPad {
-  keybind: string;
-  label: string;
-  category: string;
-  duration: string;
-  bars: number[];
-  active?: boolean;
-}
 
 const App = () => {
   const { getDevices, inputDevices, outputDevices } = useDeviceContext();
   const [selectedInputId, setSelectedInputId] = useState("default");
   const [selectedOutputId, setSelectedOutputId] = useState("default");
 
-  const { pads, importSounds, playPad, stopAll } =
+  const { pads, importSounds, renameSound, deleteSound, playPad, stopAll } =
     useSoundboard(selectedOutputId);
 
   const handleImportSounds = async () => {
@@ -46,6 +28,28 @@ const App = () => {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to import audio");
+    }
+  };
+
+  const handleRenamePad = async (id: string, newName: string) => {
+    try {
+      setError(null);
+      const updated = await renameSound(id, newName);
+      setStatus(`Renamed to "${updated.name}"`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to rename sound");
+      throw err;
+    }
+  };
+
+  const handleDeletePad = async (id: string) => {
+    try {
+      setError(null);
+      await deleteSound(id);
+      setStatus("Sound deleted");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete sound");
+      throw err;
     }
   };
 
@@ -109,30 +113,6 @@ const App = () => {
       setStatus("Output updated");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Output failed");
-    }
-  };
-
-  const handleTestOutput = async () => {
-    setError(null);
-    setStatus("Testing output...");
-    try {
-      await playTestSound();
-      setStatus("Test tone played");
-    } catch (err) {
-      setStatus(null);
-      setError(err instanceof Error ? err.message : "Audio playback failed");
-    }
-  };
-
-  const handleRefreshDevices = async () => {
-    setError(null);
-    setStatus("Refreshing...");
-    try {
-      await getDevices();
-      setStatus("Devices updated");
-    } catch (err) {
-      setStatus(null);
-      setError(err instanceof Error ? err.message : "Failed to load devices");
     }
   };
   return (
@@ -230,6 +210,8 @@ const App = () => {
       <SoundPad
         pads={pads}
         onPlayPad={playPad}
+        onRenamePad={handleRenamePad}
+        onDeletePad={handleDeletePad}
         onAddSound={handleImportSounds}
       />
 
@@ -280,6 +262,7 @@ const App = () => {
 
           <button
             type="button"
+            className="btn-dock"
             onClick={async () => {
               if (engineRunning) {
                 await stopAudioEngine();
@@ -293,7 +276,7 @@ const App = () => {
             {engineRunning ? "Stop Audio" : "Start Audio"}
           </button>
 
-          <button type="button" className="btn-stop">
+          <button type="button" className="btn-stop" onClick={stopAll}>
             Stop All
             <span className="kbd">Esc</span>
           </button>

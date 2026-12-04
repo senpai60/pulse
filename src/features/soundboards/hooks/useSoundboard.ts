@@ -74,7 +74,7 @@ export function useSoundboard(outputDeviceId = "default") {
     )) as Uint8Array;
 
     const mimeType = MIME_MAP[sound.extension.toLowerCase()] || "audio/mpeg";
-    const blob = new Blob([bytes], { type: mimeType });
+    const blob = new Blob([bytes.slice()], { type: mimeType });
     const url = URL.createObjectURL(blob);
 
     audioUrlCache.set(sound.id, url);
@@ -151,6 +151,44 @@ export function useSoundboard(outputDeviceId = "default") {
     return imported;
   }, []);
 
+  const renameSound = useCallback(async (id: string, newName: string) => {
+    const updated = (await window.ipcRenderer.invoke(
+      "soundboard:rename",
+      id,
+      newName,
+    )) as SoundItem;
+
+    setSounds((prev) =>
+      prev.map((item) => (item.id === id ? updated : item)),
+    );
+    return updated;
+  }, []);
+
+  const deleteSound = useCallback(
+    async (id: string) => {
+      if (playingId === id) {
+        stopAll();
+      }
+
+      await window.ipcRenderer.invoke("soundboard:delete", id);
+
+      const cachedUrl = audioUrlCache.get(id);
+      if (cachedUrl) {
+        URL.revokeObjectURL(cachedUrl);
+        audioUrlCache.delete(id);
+      }
+
+      setSounds((prev) => prev.filter((item) => item.id !== id));
+      setDurations((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    },
+    [playingId, stopAll],
+  );
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -196,6 +234,8 @@ export function useSoundboard(outputDeviceId = "default") {
     loading,
     playingId,
     importSounds,
+    renameSound,
+    deleteSound,
     playPad,
     stopAll,
   };
