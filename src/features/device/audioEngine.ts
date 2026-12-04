@@ -1,13 +1,19 @@
+import { createMeterBuffer, readAnalyserLevel } from "./audioMeter";
+
 type SinkAwareAudioContext = AudioContext & {
   setSinkId?: (sinkId: string) => Promise<void>;
 };
 
 let context: AudioContext | null = null;
 let masterGain: GainNode | null = null;
+let outputAnalyser: AnalyserNode | null = null;
+let outputMeterBuffer: ReturnType<typeof createMeterBuffer> | null = null;
 
 let micStream: MediaStream | null = null;
 let micSource: MediaStreamAudioSourceNode | null = null;
 let micGain: GainNode | null = null;
+let inputAnalyser: AnalyserNode | null = null;
+let inputMeterBuffer: ReturnType<typeof createMeterBuffer> | null = null;
 
 let isRunning = false;
 
@@ -21,6 +27,12 @@ function getAudioContext() {
     masterGain = context.createGain();
     masterGain.gain.value = 1;
 
+    outputAnalyser = context.createAnalyser();
+    outputAnalyser.fftSize = 256;
+    outputAnalyser.smoothingTimeConstant = 0.65;
+    outputMeterBuffer = createMeterBuffer(outputAnalyser);
+
+    masterGain.connect(outputAnalyser);
     masterGain.connect(context.destination);
   }
 
@@ -69,19 +81,27 @@ export async function changeInputDevice(deviceId: string) {
 
   const newSource = audio.createMediaStreamSource(newStream);
   const newGain = audio.createGain();
+  const newAnalyser = audio.createAnalyser();
 
   newGain.gain.value = 1;
+  newAnalyser.fftSize = 256;
+  newAnalyser.smoothingTimeConstant = 0.65;
 
   newSource.connect(newGain);
+  newGain.connect(newAnalyser);
   newGain.connect(masterGain!);
 
   // Disconnect old microphone only after new one works
   micSource?.disconnect();
+  micGain?.disconnect();
+  inputAnalyser?.disconnect();
   micStream?.getTracks().forEach((track) => track.stop());
 
   micStream = newStream;
   micSource = newSource;
   micGain = newGain;
+  inputAnalyser = newAnalyser;
+  inputMeterBuffer = createMeterBuffer(newAnalyser);
 
   return newStream;
 }
@@ -159,9 +179,16 @@ export async function stopAudioEngine() {
     micSource = null;
   }
 
+  micGain?.disconnect();
+  inputAnalyser?.disconnect();
+  outputAnalyser?.disconnect();
   micStream?.getTracks().forEach((track) => track.stop());
   micStream = null;
   micGain = null;
+  inputAnalyser = null;
+  inputMeterBuffer = null;
+  outputAnalyser = null;
+  outputMeterBuffer = null;
 
   if (context) {
     await context.close();
@@ -170,6 +197,19 @@ export async function stopAudioEngine() {
   }
 
   isRunning = false;
+}
+
+export function getEngineSignalLevels(): { input: number; output: number } {
+  return {
+    input:
+      isRunning && inputAnalyser && inputMeterBuffer
+        ? readAnalyserLevel(inputAnalyser, inputMeterBuffer)
+        : 0,
+    output:
+      isRunning && outputAnalyser && outputMeterBuffer
+        ? readAnalyserLevel(outputAnalyser, outputMeterBuffer)
+        : 0,
+  };
 }
 
 export function isAudioEngineRunning() {

@@ -739,6 +739,7 @@ button {
   height: 3px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
+  transition: background-color 0.06s linear, box-shadow 0.06s linear;
 }
 
 .device-meter-seg--on {

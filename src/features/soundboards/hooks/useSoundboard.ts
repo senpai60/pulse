@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createMeterBuffer,
+  readAnalyserLevel,
+} from "../../device/audioMeter";
+
+type SinkAwareAudioContext = AudioContext & {
+  setSinkId?: (sinkId: string) => Promise<void>;
+};
 
 export interface SoundItem {
   id: string;
@@ -44,6 +52,12 @@ export function useSoundboard(outputDeviceId = "default") {
   const [loading, setLoading] = useState(true);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const padContextRef = useRef<AudioContext | null>(null);
+  const padAnalyserRef = useRef<AnalyserNode | null>(null);
+  const padMeterBufferRef = useRef<ReturnType<typeof createMeterBuffer> | null>(
+    null,
+  );
+  const padSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
 
   const loadLibrary = useCallback(async () => {
     try {
@@ -66,8 +80,55 @@ export function useSoundboard(outputDeviceId = "default") {
         audioRef.current.pause();
         audioRef.current = null;
       }
+      padSourceRef.current?.disconnect();
+      padSourceRef.current = null;
+      if (padContextRef.current) {
+        void padContextRef.current.close();
+        padContextRef.current = null;
+      }
+      padAnalyserRef.current = null;
+      padMeterBufferRef.current = null;
     };
   }, []);
+
+  const ensurePadAudioGraph = useCallback(async () => {
+    if (!padContextRef.current) {
+      const ctx = new AudioContext({ latencyHint: "interactive" });
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.65;
+      analyser.connect(ctx.destination);
+
+      padContextRef.current = ctx;
+      padAnalyserRef.current = analyser;
+      padMeterBufferRef.current = createMeterBuffer(analyser);
+    }
+
+    const ctx = padContextRef.current;
+    if (ctx.state === "suspended") {
+      await ctx.resume();
+    }
+
+    const sinkCtx = ctx as SinkAwareAudioContext;
+    if (typeof sinkCtx.setSinkId === "function") {
+      await sinkCtx
+        .setSinkId(outputDeviceId === "default" ? "" : outputDeviceId)
+        .catch(() => {});
+    }
+
+    return {
+      ctx,
+      analyser: padAnalyserRef.current!,
+    };
+  }, [outputDeviceId]);
+
+  useEffect(() => {
+    const ctx = padContextRef.current as SinkAwareAudioContext | null;
+    if (!ctx || typeof ctx.setSinkId !== "function") return;
+    void ctx
+      .setSinkId(outputDeviceId === "default" ? "" : outputDeviceId)
+      .catch(() => {});
+  }, [outputDeviceId]);
 
   const getAudioUrl = useCallback(async (sound: SoundItem) => {
     const cached = audioUrlCache.get(sound.id);
@@ -92,6 +153,8 @@ export function useSoundboard(outputDeviceId = "default") {
       audioRef.current.currentTime = 0;
       audioRef.current = null;
     }
+    padSourceRef.current?.disconnect();
+    padSourceRef.current = null;
     setPlayingId(null);
     setPlaybackProgress(null);
   }, []);
@@ -143,20 +206,10 @@ export function useSoundboard(outputDeviceId = "default") {
 
       const url = await getAudioUrl(sound);
       const audio = new Audio(url);
-
-      if (
-        outputDeviceId &&
-        outputDeviceId !== "default" &&
-        "setSinkId" in audio
-      ) {
-        await (
-          audio as HTMLAudioElement & {
-            setSinkId: (id: string) => Promise<void>;
-          }
-        )
-          .setSinkId(outputDeviceId)
-          .catch(() => {});
-      }
+      const { ctx, analyser } = await ensurePadAudioGraph();
+      const source = ctx.createMediaElementSource(audio);
+      source.connect(analyser);
+      padSourceRef.current = source;
 
       audio.onloadedmetadata = () => {
         if (Number.isFinite(audio.duration)) {
@@ -168,6 +221,10 @@ export function useSoundboard(outputDeviceId = "default") {
       };
 
       audio.onended = () => {
+        source.disconnect();
+        if (padSourceRef.current === source) {
+          padSourceRef.current = null;
+        }
         setPlayingId((current) => (current === sound.id ? null : current));
         setPlaybackProgress((current) =>
           current?.id === sound.id ? null : current,
@@ -175,6 +232,10 @@ export function useSoundboard(outputDeviceId = "default") {
       };
 
       audio.onerror = () => {
+        source.disconnect();
+        if (padSourceRef.current === source) {
+          padSourceRef.current = null;
+        }
         setPlayingId((current) => (current === sound.id ? null : current));
         setPlaybackProgress((current) =>
           current?.id === sound.id ? null : current,
@@ -190,8 +251,15 @@ export function useSoundboard(outputDeviceId = "default") {
       });
       await audio.play();
     },
-    [getAudioUrl, outputDeviceId, playingId, stopAll],
+    [ensurePadAudioGraph, getAudioUrl, playingId, stopAll],
   );
+
+  const getPadOutputLevel = useCallback(() => {
+    if (!playingId || !padAnalyserRef.current || !padMeterBufferRef.current) {
+      return 0;
+    }
+    return readAnalyserLevel(padAnalyserRef.current, padMeterBufferRef.current);
+  }, [playingId]);
 
   const importSounds = useCallback(async () => {
     const imported = (await window.ipcRenderer.invoke(
@@ -304,5 +372,6 @@ export function useSoundboard(outputDeviceId = "default") {
     playPad,
     seekPad,
     stopAll,
+    getPadOutputLevel,
   };
 }

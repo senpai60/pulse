@@ -9,6 +9,7 @@ import {
   changeInputDevice,
   changeOutputDevice,
   stopAudioEngine,
+  getEngineSignalLevels,
 } from "./features/device/audioEngine";
 import SoundPad from "./features/soundboards/componenets/SoundPad";
 
@@ -19,15 +20,19 @@ const App = () => {
 
   const {
     pads,
+    playingId,
     importSounds,
     renameSound,
     deleteSound,
     playPad,
     seekPad,
     stopAll,
+    getPadOutputLevel,
   } = useSoundboard(selectedOutputId);
 
   const [isMaximized, setIsMaximized] = useState(false);
+  const [inputLevel, setInputLevel] = useState(0);
+  const [outputLevel, setOutputLevel] = useState(0);
 
   useEffect(() => {
     const controls = window.windowControls;
@@ -75,6 +80,35 @@ const App = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [engineRunning, setEngineRunning] = useState(false);
+
+  useEffect(() => {
+    if (!engineRunning && !playingId) {
+      setInputLevel(0);
+      setOutputLevel(0);
+      return;
+    }
+
+    let frameId = 0;
+
+    const updateMeters = () => {
+      const engineLevels = getEngineSignalLevels();
+      const padOutput = getPadOutputLevel();
+      const nextInput = engineLevels.input;
+      const nextOutput = Math.max(engineLevels.output, padOutput);
+
+      setInputLevel((prev) =>
+        nextInput >= prev ? nextInput : prev * 0.78 < 1 ? 0 : prev * 0.78,
+      );
+      setOutputLevel((prev) =>
+        nextOutput >= prev ? nextOutput : prev * 0.78 < 1 ? 0 : prev * 0.78,
+      );
+
+      frameId = window.requestAnimationFrame(updateMeters);
+    };
+
+    frameId = window.requestAnimationFrame(updateMeters);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [engineRunning, playingId, getPadOutputLevel]);
 
   const handleStartAudio = async () => {
     try {
@@ -281,7 +315,7 @@ const App = () => {
             selectedId={selectedInputId}
             fallbackLabel="Default Mic"
             fallbackItemPrefix="Microphone"
-            level={42}
+            level={inputLevel}
             onSelect={handleSelectInput}
           />
 
@@ -292,7 +326,7 @@ const App = () => {
             selectedId={selectedOutputId}
             fallbackLabel="Default Speakers"
             fallbackItemPrefix="Speaker"
-            level={68}
+            level={outputLevel}
             onSelect={handleSelectOutput}
           />
         </div>
