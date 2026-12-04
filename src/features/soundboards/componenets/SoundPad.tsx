@@ -1,87 +1,21 @@
 import React from "react";
+import { SoundItem } from "../hooks/useSoundboard";
 
-const PADS: SoundPad[] = [
-  {
-    keybind: "1",
-    label: "808 Sub",
-    category: "BASS",
-    duration: "0.8s",
-    bars: [5, 11, 8, 13, 6],
-    active: true,
-  },
-  {
-    keybind: "2",
-    label: "Rimshot",
-    category: "PERC",
-    duration: "0.3s",
-    bars: [4, 9, 5, 7, 3],
-  },
-  {
-    keybind: "3",
-    label: "Airhorn",
-    category: "FX",
-    duration: "1.4s",
-    bars: [7, 12, 10, 11, 6],
-  },
-  {
-    keybind: "4",
-    label: "Chime",
-    category: "UI",
-    duration: "0.9s",
-    bars: [3, 8, 12, 6, 4],
-  },
-  {
-    keybind: "5",
-    label: "Click",
-    category: "UI",
-    duration: "0.1s",
-    bars: [6, 10, 4, 8, 5],
-  },
-  {
-    keybind: "6",
-    label: "Glitch",
-    category: "FX",
-    duration: "0.6s",
-    bars: [9, 5, 12, 7, 10],
-  },
-  {
-    keybind: "7",
-    label: "Vinyl Stop",
-    category: "FX",
-    duration: "1.1s",
-    bars: [4, 7, 6, 9, 5],
-  },
-  {
-    keybind: "8",
-    label: "Applause",
-    category: "CROWD",
-    duration: "2.4s",
-    bars: [6, 10, 8, 11, 7],
-  },
-  {
-    keybind: "Q",
-    label: "Ping",
-    category: "ALERT",
-    duration: "0.4s",
-    bars: [3, 9, 6, 5, 3],
-  },
-  {
-    keybind: "W",
-    label: "Whoosh",
-    category: "TRANS",
-    duration: "0.7s",
-    bars: [4, 8, 12, 9, 4],
-  },
-  {
-    keybind: "E",
-    label: "Shutter",
-    category: "SFX",
-    duration: "0.2s",
-    bars: [8, 12, 5, 9, 4],
-  },
-];
+export interface PadViewModel extends SoundItem {
+  keybind: string;
+  category: string;
+  duration: string;
+  bars: number[];
+  active: boolean;
+}
 
-const SoundPad = () => {
+interface SoundPadProps {
+  pads: PadViewModel[];
+  onPlayPad: (sound: SoundItem) => void;
+  onAddSound: () => void;
+}
+
+const SoundPad: React.FC<SoundPadProps> = ({ pads, onPlayPad, onAddSound }) => {
   return (
     <main className="workspace">
       <div className="workspace-inner">
@@ -90,14 +24,17 @@ const SoundPad = () => {
             <span className="live-dot" aria-hidden="true" />
             BANK 01 · MAIN DECK
           </span>
-          <span>11 / 12 PADS LOADED</span>
+          <span>
+            {pads.length} {pads.length === 1 ? "PAD" : "PADS"} LOADED
+          </span>
         </div>
 
         <section className="pad-grid" aria-label="Soundboard pads">
-          {PADS.map((pad) => (
+          {pads.map((pad) => (
             <button
-              key={pad.keybind}
+              key={pad.id}
               type="button"
+              onClick={() => onPlayPad(pad)}
               className={pad.active ? "pad pad--active" : "pad"}
             >
               <div className="pad-top">
@@ -110,7 +47,7 @@ const SoundPad = () => {
               </div>
 
               <div className="pad-bottom">
-                <span className="pad-title">{pad.label}</span>
+                <span className="pad-title">{pad.name}</span>
                 <span className="pad-sub">
                   <span>{pad.category}</span>
                   <span>{pad.duration}</span>
@@ -125,7 +62,7 @@ const SoundPad = () => {
             </button>
           ))}
 
-          <button type="button" className="pad pad--empty">
+          <button type="button" className="pad pad--empty" onClick={onAddSound}>
             <svg
               width="18"
               height="18"
@@ -140,7 +77,7 @@ const SoundPad = () => {
                 strokeLinecap="round"
               />
             </svg>
-            <span>Drop audio</span>
+            <span>Add audio</span>
           </button>
         </section>
       </div>

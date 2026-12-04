@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { RotateCw, Volume2 } from "lucide-react";
 import { useDeviceContext } from "./context/DeviceContext";
 import { DeviceDropdown } from "./components/DeviceDropdown";
+import { useSoundboard } from "./features/soundboards/hooks/useSoundboard";
 
 import {
   selectMicrophone,
@@ -32,6 +33,21 @@ const App = () => {
   const { getDevices, inputDevices, outputDevices } = useDeviceContext();
   const [selectedInputId, setSelectedInputId] = useState("default");
   const [selectedOutputId, setSelectedOutputId] = useState("default");
+
+  const { pads, importSounds, playPad, stopAll } =
+    useSoundboard(selectedOutputId);
+
+  const handleImportSounds = async () => {
+    try {
+      setError(null);
+      const added = await importSounds();
+      if (added.length > 0) {
+        setStatus(`Added ${added.length} sound${added.length > 1 ? "s" : ""}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to import audio");
+    }
+  };
 
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -187,7 +203,11 @@ const App = () => {
             <span className="kbd">⌘K</span>
           </div>
 
-          <button type="button" className="btn-add">
+          <button
+            onClick={handleImportSounds}
+            type="button"
+            className="btn-add"
+          >
             <svg
               width="12"
               height="12"
@@ -207,7 +227,11 @@ const App = () => {
         </div>
       </header>
 
-      <SoundPad />
+      <SoundPad
+        pads={pads}
+        onPlayPad={playPad}
+        onAddSound={handleImportSounds}
+      />
 
       <footer className="dock">
         <div className="dock-left">
